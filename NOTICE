@@ -1,0 +1,102 @@
+b-hive
+Copyright 2022-2026 The CMS Collaboration
+
+This product includes software developed as part of the b-hive machine learning
+framework, licensed under the Apache License, Version 2.0 (see LICENSE).
+
+================================================================================
+THIRD-PARTY SOFTWARE
+================================================================================
+
+This product includes or is derived from software from the projects listed
+below. Full license texts are in the LICENSES/ directory. Each derived file
+also carries an SPDX header identifying its origin.
+
+--------------------------------------------------------------------------------
+Particle Transformer  —  https://github.com/hqucms/weaver-core
+ParticleNet           —  https://github.com/hqucms/weaver
+Copyright (c) 2020 Huilin Qu
+Licensed under the MIT License. See LICENSES/MIT-weaver.txt
+
+  Derived files:
+    utils/models/particletransformer.py
+    utils/models/particletransformer2.py
+    utils/models/particletransformer2_LT.py
+    utils/models/fp16particletransformer.py
+    utils/models/UParT_v0.py
+    utils/models/PAIReDTagger.py
+    utils/models/ParT_Paired.py
+    utils/models/LZ4PAIReDTagger.py
+    utils/models/particlenet_base.py
+    utils/models/particlenet_InPro.py
+
+--------------------------------------------------------------------------------
+Dynamic Graph CNN (DGCNN)  —  https://github.com/WangYueFt/dgcnn
+Copyright (c) Massachusetts Institute of Technology and its affiliates.
+Licensed under the MIT License. See LICENSES/MIT-dgcnn.txt
+
+  Derived files:
+    utils/models/particlenet_base.py
+    utils/models/particlenet_InPro.py
+
+--------------------------------------------------------------------------------
+PyTorch Image Models (timm)  —  https://github.com/huggingface/pytorch-image-models
+Copyright 2019 Ross Wightman
+Licensed under the Apache License, Version 2.0. See LICENSES/Apache-2.0-timm.txt
+
+  Derived files (trunc_normal_ / _no_grad_trunc_normal_):
+    utils/models/particletransformer.py
+    utils/models/particletransformer2.py
+    utils/models/particletransformer2_LT.py
+    utils/models/fp16particletransformer.py
+    utils/models/UParT_v0.py
+    utils/models/PAIReDTagger.py
+    utils/models/ParT_Paired.py
+    utils/models/LZ4PAIReDTagger.py
+
+--------------------------------------------------------------------------------
+PyTorch  —  https://github.com/pytorch/pytorch
+Copyright (c) 2016-     Facebook, Inc            (Adam Paszke)
+Copyright (c) 2014-     Facebook, Inc            (Soumith Chintala)
+Copyright (c) 2011-2014 Idiap Research Institute (Ronan Collobert)
+(and further copyright holders — see the full text)
+Licensed under the BSD 3-Clause License. See LICENSES/BSD-3-Clause-pytorch.txt
+
+  Derived files (TransformerEncoder / TransformerEncoderLayer scaffolding,
+  _get_clones, _get_activation_fn, adapted from torch/nn/modules/transformer.py):
+    utils/models/particletransformer.py
+    utils/models/particletransformer2.py
+    utils/models/particletransformer2_LT.py
+    utils/models/fp16particletransformer.py
+    utils/models/UParT_v0.py
+    utils/models/PAIReDTagger.py
+    utils/models/ParT_Paired.py
+    utils/models/LZ4PAIReDTagger.py
+    utils/models/deepjettransformer.py
+
+--------------------------------------------------------------------------------
+RAdam  —  https://github.com/LiyuanLucasLiu/RAdam
+Copyright [2019] [Liyuan Liu]
+Licensed under the Apache License, Version 2.0. See LICENSES/Apache-2.0-RAdam.txt
+
+  Derived files:
+    utils/optimizer/radam.py
+
+--------------------------------------------------------------------------------
+lookahead_pytorch  —  https://github.com/lonePatient/lookahead_pytorch
+Copyright (c) 2019 lonePatinet
+Licensed under the MIT License. See LICENSES/MIT-lookahead_pytorch.txt
+
+  Derived files:
+    utils/optimizer/lookahead.py
+
+--------------------------------------------------------------------------------
+pytorch-cosine-annealing-with-warmup
+  —  https://github.com/katsura-jp/pytorch-cosine-annealing-with-warmup
+Copyright (c) 2022 Naoki Katsura
+Licensed under the MIT License. See LICENSES/MIT-cosine_annealing_warmup.txt
+
+  Derived files:
+    utils/optimizing/Cosine_LR.py
+
+================================================================================

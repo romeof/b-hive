@@ -18,7 +18,7 @@ from utils.config.config_loader import ConfigLoader
 from utils.models.models import BTaggingModels
 from utils.torch.DatasetLoader import DatasetLoader
 from utils.loss.LossFunctionLoader import LossFunctionLoader
-from utils.weighting.batches import expected_batches
+from utils.weighting.batches import expected_batches, sum_over_classes
 
 import os
 import lz4.frame
@@ -146,12 +146,8 @@ class InferenceTask(
             
         with open(weights_file, "r") as f:
             metadata = json.load(f)
-        chunk_sizes = np.array(metadata["chunk_size"])
-        
-        # back-compatibility
-        if chunk_sizes.ndim == 0:
-            chunk_sizes = np.ones(len(files))*chunk_sizes
-        
+        chunk_sizes = sum_over_classes(metadata["chunk_size_per_truth"], model.classes, list(config["truths"]))
+
         expected_test_number_of_batches, N_inf_events = expected_batches(chunk_sizes, self.batch_size, self.n_threads, mode='test')
 
         test_data = datasetClass(

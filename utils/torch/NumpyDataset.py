@@ -117,11 +117,12 @@ class NumpyDataset(IterableDataset):
                     print(f"Keeping {np.sum(mask)}/{len(mask)} events")
 
                 # truth from all truths to classes
-                truths = np.ones(len(_truths))
+                truths = np.full(len(_truths), -1, dtype=np.int64)
                 # this is not nice at all but here we are...
                 for index, (name, flavours) in enumerate(self.model_classes.items()):
                     for flav in flavours:
                         truths[_truths[flav]] = index
+                mask = mask & (truths != -1)
                 truths = truths[mask]
                 processes = process[mask]
                 weights = weight[mask]

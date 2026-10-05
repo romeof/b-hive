@@ -94,7 +94,7 @@ class LZ4Dataset(IterableDataset):
 
             s = np.random.permutation(s)
 
-            truths = np.zeros(s.shape[0])
+            truths = np.full(s.shape[0], -1, dtype=np.int64)
             labels = s[:,-(self.num_ele+1):-1]
             for index, (name, flavours) in enumerate(self.model_classes.items()):
                 for flav in flavours:
@@ -103,6 +103,9 @@ class LZ4Dataset(IterableDataset):
             weights = s[:, -1]
             process = s[:, -(self.num_ele+2)]
             s = s[:,:-(self.num_ele+2)]
+
+            keep = truths != -1
+            s, truths, weights, process = s[keep], truths[keep], weights[keep], process[keep]
 
             if leftover_data is not None:
                 s = np.concatenate((leftover_data[0], s))

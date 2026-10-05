@@ -85,6 +85,10 @@ def merge_datasets(
     weights_list = []
     weights_list_sum = []
     chuck_size_list = []
+    # per file and per config truth (histogram order), so training can count only the truths its model classes use
+    chunk_size_per_truth = []
+    sum_weight_per_truth = []
+    n_truths = histograms.shape[0]
         
     reference_histogram = histograms[reference_key] #reference_key is an index in the context of LZ4 datasets
     reference_histogram = reference_histogram / np.max(reference_histogram)
@@ -192,6 +196,8 @@ def merge_datasets(
                             file_list.append(filename)
                             weights_list_sum.append(float(w.sum()))
                             chuck_size_list.append(len(w))
+                            chunk_size_per_truth.append(np.bincount(flavour_idx, minlength=n_truths).tolist())
+                            sum_weight_per_truth.append(np.bincount(flavour_idx, weights=w, minlength=n_truths).tolist())
 
                         print(filename)
                         with lz4.frame.open(filename, mode='wb') as fp:
@@ -254,6 +260,8 @@ def merge_datasets(
                     merged['weight'] = w
                     weights_list_sum.append(float(w.sum()))
                     chuck_size_list.append(chunk_size)
+                    chunk_size_per_truth.append(np.bincount(flavour_idx, minlength=n_truths).tolist())
+                    sum_weight_per_truth.append(np.bincount(flavour_idx, weights=w, minlength=n_truths).tolist())
 
                     filename = os.path.join(path, f"{label}_{len(file_list)}.npz")
                     file_list.append(filename)
@@ -281,6 +289,8 @@ def merge_datasets(
                 merged['weight'] = w
                 weights_list_sum.append(float(w.sum()))
                 chuck_size_list.append(len(w))
+                chunk_size_per_truth.append(np.bincount(flavour_idx, minlength=n_truths).tolist())
+                sum_weight_per_truth.append(np.bincount(flavour_idx, weights=w, minlength=n_truths).tolist())
                 
                 filename = os.path.join(path, f"{label}_{len(file_list)}.npz")
                 file_list.append(filename)
@@ -288,7 +298,9 @@ def merge_datasets(
                 
         metadata = {
             "chunk_size": chuck_size_list,
-            "sum_weight": weights_list_sum
+            "sum_weight": weights_list_sum,
+            "chunk_size_per_truth": chunk_size_per_truth,
+            "sum_weight_per_truth": sum_weight_per_truth,
         }
         
         with open(os.path.join(weight_filename), "w") as out:

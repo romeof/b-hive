@@ -31,6 +31,19 @@ def compute_class_weights(
     return torch.tensor(normalized.astype(dt), device=device)
 
 
+def sum_over_classes(
+    per_truth: list,
+    classes: dict,
+    truths: list,
+) -> np.ndarray:
+    """
+    Sum per-file, per-truth numbers from weights.json over the truths used by the model classes.
+    """
+    # set: a truth listed in two classes is still only one jet in the dataset
+    truth_indices = sorted({truths.index(flav) for flavours in classes.values() for flav in flavours})
+    return np.array(per_truth)[:, truth_indices].sum(axis=1)
+
+
 def expected_batches(
     num_samples: np.ndarray,
     batch_size: int,

@@ -131,7 +131,7 @@ class LZ4PAIReDDataset(IterableDataset):
             
             s = np.random.permutation(s)
             # Extracting truths, weights, and processes
-            truths = np.zeros(s.shape[0])
+            truths = np.full(s.shape[0], -1, dtype=np.int64)
             labels = s[:,-(self.num_ele+1):-1]
             idx = 0
             for index, (name, flavours) in enumerate(self.model_classes.items()):
@@ -141,6 +141,9 @@ class LZ4PAIReDDataset(IterableDataset):
             weights = s[:, -1]
             processes = s[:, -(self.num_ele+2)]
             s = s[:,:-(self.num_ele+2)]
+
+            keep = truths != -1
+            s, truths, weights, processes = s[keep], truths[keep], weights[keep], processes[keep]
 
             # Extracting glocal, cpf, and vtx features
             indices = np.cumsum(self.feature_lengths.tolist())[:-1]

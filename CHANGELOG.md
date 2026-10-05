@@ -2,6 +2,17 @@
 
 All notable changes to the b-hive machine learning framework will be documented in this file.
 
+## [1.1.4] - Truth defaulting fix - 2026-10
+
+#### Added
+- **Per-truth metadata**: `weights.json` now also stores `chunk_size_per_truth` and `sum_weight_per_truth` (per file, in config `truths` order), written by [merging.py](utils/dataset/merging.py).
+
+#### Changed
+- **Unmatched truths are dropped**: `LZ4Dataset`, `NumpyDataset` and `LZ4PAIReDDataset` no longer assign jets whose config truth is not part of any model class to a default class (class 0 or 1 before). These jets are now removed in training, validation and inference.
+- **Expected number of batches**: `TrainingTask` and `InferenceTask` count only the jets of truths used by the model classes (`sum_over_classes` in [batches.py](utils/weighting/batches.py)). This keeps the batch-wise LR schedulers (`batch_lin_decay`, `batch_exp_decay`, `batch_cosine_warmup`) and `--use-iterations` consistent with the dropped jets.
+- **Rebuild required**: datasets built before this version have no per-truth metadata, so training/inference on them fails with a `KeyError`. Rebuild them with a new `--dataset-version`.
+
+---
 ## [1.1.3] - Parquet data format support - 2026-04
 
 #### Added

@@ -27,7 +27,7 @@ from utils.config.config_loader import ConfigLoader
 from utils.models.models import BTaggingModels
 from utils.loss.LossFunctionLoader import LossFunctionLoader
 from utils.plotting.roc import plot_roc_list, plot_losses
-from utils.weighting.batches import compute_class_weights, expected_batches
+from utils.weighting.batches import compute_class_weights, expected_batches, sum_over_classes
 from torch.nn import Module
 
 import mlflow
@@ -301,12 +301,9 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, ValD
         # Reweighing
         with open(self.input()["dataset"]["weights"].path, "r") as f:
             metadata = json.load(f)
-        chunk_sizes  = np.array(metadata["chunk_size"])
-        sum_weights  = np.array(metadata["sum_weight"])
-        
-        # back-compatibility
-        if len(chunk_sizes) == 1:
-            chunk_sizes = np.ones(len(training_files))*chunk_sizes
+        config_truths = list(config["truths"])
+        chunk_sizes  = sum_over_classes(metadata["chunk_size_per_truth"], model.classes, config_truths)
+        sum_weights  = sum_over_classes(metadata["sum_weight_per_truth"], model.classes, config_truths)
         print(f"chunk_sizes: {chunk_sizes}")
 
         # Use indices to connect mixed files with metadata
@@ -317,8 +314,8 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, ValD
         if self.val_dataset_version:
             with open(self.input()["val_dataset"]["weights"].path, "r") as f:
                 metadata = json.load(f)
-            chunk_sizes_val  = np.array(metadata["chunk_size"])
-            sum_weights_val  = np.array(metadata["sum_weight"])
+            chunk_sizes_val  = sum_over_classes(metadata["chunk_size_per_truth"], model.classes, config_truths)
+            sum_weights_val  = sum_over_classes(metadata["sum_weight_per_truth"], model.classes, config_truths)
             chunk_sizes_train, sum_weights_train = chunk_sizes, sum_weights
             if self.n_train_files != -1:
                 chunk_sizes_train = chunk_sizes_train[:self.n_train_files]

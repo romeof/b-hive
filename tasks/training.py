@@ -289,11 +289,12 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, ValD
             model.mixed_precision = self.mixed_precision
             model.use_torch_compile = self.use_torch_compile
             optimizer = OptimizerLoader(
-                self.optimizer, 
-                self.learning_rate, 
+                self.optimizer,
+                self.learning_rate,
                 model.parameters(),
-                betas = self.betas, 
+                betas=self.betas,
                 eps=self.eps,
+                weight_decay=self.weight_decay,
             )
         else:
             optimizer = model.optimizer

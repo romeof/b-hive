@@ -108,13 +108,13 @@ class SwiGLU(nn.Module):
 class FFNBlock(nn.Module):
     def __init__(self, dim, mult, swiglu = True, dropout=0.1):
         super(FFNBlock, self).__init__()
-        self.hid_dim = dim * 4 * 2 if swiglu else dim * 4
+        self.hid_dim = dim * mult * 2 if swiglu else dim * mult
         self.dense_1 = nn.Linear(dim, self.hid_dim)
         
         self.activation = SwiGLU() if swiglu else nn.SiLU()
-        self.dense_2 = nn.Linear(dim * 4, dim)
+        self.dense_2 = nn.Linear(dim * mult, dim)
         self.dropout = nn.Dropout(dropout)
-        self.attn_norm = RMSNorm(dim*4)
+        self.attn_norm = RMSNorm(dim * mult)
 
     def forward(self, x):
         x_proj = self.dense_1(x)
@@ -409,13 +409,15 @@ class InputProcess_JC(nn.Module):
     def __init__(self, cpf_dim, embed_dim, **kwargs):
         super().__init__(**kwargs)
 
-        self.cpf_conv1 = InputConv(cpf_dim, embed_dim)
-        self.cpf_conv3 = InputConv(embed_dim * 1, embed_dim)
+        self.cpf_conv1 = InputConv(cpf_dim, embed_dim * 4)
+        self.cpf_conv2 = InputConv(embed_dim * 4, embed_dim * 4)
+        self.cpf_conv3 = InputConv(embed_dim * 4, embed_dim)
 
     def forward(self, cpf):
     
         cpf = self.cpf_conv1(cpf, cpf, skip=False)
-        cpf = self.cpf_conv3(cpf, cpf, skip=True)
+        cpf = self.cpf_conv2(cpf, cpf, skip=True)
+        cpf = self.cpf_conv3(cpf, cpf, skip=False)
 
         return cpf
 
@@ -722,7 +724,7 @@ class ParticleTransformer2(Classifier_base):
         self.InputProcess = InputProcess(cpf_dim, npf_dim, vtx_dim, embed_dim)
         self.Linear = nn.Linear(embed_dim, num_classes)
 
-        self.pair_embed = PairEmbed(4, [3*num_head,]*2 + [num_head], for_onnx=for_inference)
+        self.pair_embed = PairEmbed(4, [8*num_head,]*3 + [num_head], for_onnx=for_inference)
         self.cls_norm = RMSNorm(embed_dim)
 
         EncoderLayer = HF_TransformerEncoderLayer(
@@ -780,6 +782,33 @@ class ParticleTransformer2(Classifier_base):
 
 
 class ParticleTransformer2_JetClass(Classifier_base):
+
+    cpf_candidates = [
+        "part_deta",
+        "part_dphi",
+        "part_logpt",
+        "part_loge",
+        "part_logpt_rel",
+        "part_loge_rel",
+        "part_deltaR",
+
+        "part_charge",
+        "part_isElectron",
+        "part_isMuon",
+        "part_isPhoton",
+        "part_isChargedHadron",
+        "part_isNeutralHadron",
+
+        "part_tanhd0val",
+        "part_tanhdzval",
+        "part_d0err",
+        "part_dzerr",
+        
+        "part_px",
+        "part_py",
+        "part_pz",
+        "part_energy",
+    ]
     
     classes = {
         "QCD": ["label_QCD"],
@@ -823,7 +852,7 @@ class ParticleTransformer2_JetClass(Classifier_base):
         self.InputProcess = InputProcess_JC(cpf_dim, embed_dim)
         self.Linear = nn.Linear(embed_dim, num_classes)
 
-        self.pair_embed = PairEmbed(4, [3*num_head,]*2 + [num_head], for_onnx=for_inference)
+        self.pair_embed = PairEmbed(4, [8*num_head,]*3 + [num_head], for_onnx=for_inference)
         self.cls_norm = RMSNorm(embed_dim)
 
         EncoderLayer = HF_TransformerEncoderLayer(
@@ -876,4 +905,33 @@ class ParticleTransformer2_JetClass(Classifier_base):
             output = torch.softmax(output, dim=1)
 
         return output
+
+    def calculate_roc_list(
+        self,
+        predictions,
+        truth,
+    ):
+        if np.abs(np.mean(np.sum(predictions, axis=-1)) - 1) > 1e-3:
+            predictions = softmax(predictions, axis=-1)
+
+        preds = {}
+        labels, discs, truths, vetos, xlabels, ylabels = [], [], [], [], [], []
+             
+        
+        with np.errstate(divide='ignore', invalid='ignore'):
+            for i_cl, class_name in enumerate(list(self.classes)):
+                preds[class_name] = predictions[:, i_cl]
+                if class_name == "QCD":
+                    continue
+                class_vs_QCD = np.where((
+                    preds[class_name] + preds['QCD']) > 0, 
+                    preds[class_name] / (preds[class_name] + preds['QCD']), -1)
+                labels.append(class_name + 'vsQCD')
+                discs.append(class_vs_QCD)
+                truths.append(truth == i_cl)
+                vetos.append((truth == i_cl) | (truth == 0))
+                xlabels.append(class_name + "-identification")
+                ylabels.append("QCD mis-id.")
+
+        return discs, truths, vetos, labels, xlabels, ylabels
 

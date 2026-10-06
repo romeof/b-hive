@@ -22,6 +22,7 @@ Licensed under the MIT License. See LICENSES/MIT-weaver.txt
     utils/models/particletransformer.py
     utils/models/particletransformer2.py
     utils/models/particletransformer2_LT.py
+    utils/models/particletransformer_paper.py
     utils/models/fp16particletransformer.py
     utils/models/UParT_v0.py
     utils/models/PAIReDTagger.py
@@ -48,6 +49,7 @@ Licensed under the Apache License, Version 2.0. See LICENSES/Apache-2.0-timm.txt
     utils/models/particletransformer.py
     utils/models/particletransformer2.py
     utils/models/particletransformer2_LT.py
+    utils/models/particletransformer_paper.py
     utils/models/fp16particletransformer.py
     utils/models/UParT_v0.py
     utils/models/PAIReDTagger.py

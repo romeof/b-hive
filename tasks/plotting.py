@@ -20,6 +20,7 @@ from tasks.parameter_mixins import (
     TrainingDependency,
     TestAttackDependency,
     TestDatasetDependency,
+    ValDatasetDependency
 )
 from tasks.training import TrainingTask
 from utils.config.config_loader import ConfigLoader
@@ -30,7 +31,7 @@ import torch
 
 
 class ROCCurveTask(
-    TestAttackDependency, AttackDependency, TrainingDependency, TestDatasetDependency, DatasetDependency, BaseTask
+    TestAttackDependency, AttackDependency, TrainingDependency, TestDatasetDependency, DatasetDependency, ValDatasetDependency, BaseTask
 ):
     def requires(self):
         return {

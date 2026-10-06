@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2022-2026 The CMS Collaboration
 # SPDX-License-Identifier: Apache-2.0
 
+import hashlib
 import os
 from typing import List
 
@@ -79,6 +80,14 @@ class DataPreprocessing_BaseClass(processor.ProcessorABC):
             )
         self.setFeatureNamesAndEdges()
 
+    @staticmethod
+    def intermediate_filename_slug(file_path: str) -> str:
+        """Unique slug for intermediate files (safe for xrootd / pnfs / eos paths)."""
+        path = file_path.rstrip("/")
+        base = os.path.splitext(os.path.basename(path))[0]
+        path_hash = hashlib.md5(file_path.encode()).hexdigest()[:10]
+        return f"{base}_{path_hash}"
+
     def setFeatureNamesAndEdges(self):
         feature_edges = []
         feature_names = []
@@ -129,7 +138,7 @@ class DataPreprocessing_BaseClass(processor.ProcessorABC):
 
         start = events.metadata["entrystart"]
         stop = events.metadata["entrystop"]
-        filename = "_".join(events.metadata["filename"].split("/")[1:]).split(".")[0]
+        filename = self.intermediate_filename_slug(events.metadata["filename"])
 
         # assign process number
         if self.processes == ["default"]:

@@ -81,7 +81,10 @@ class TrainingDependency(object):
     learning_rate = luigi.FloatParameter(default=1e-3)
     optimizer = luigi.Parameter(
         default="AdamW",
-        description="The optimizer to minimize loss. Default: AdamW",
+        description=(
+            "The optimizer to minimize loss. Default: AdamW. "
+            "Use Ranger for paper ParT (Lookahead+RAdam)."
+        ),
     )
     loss_function = luigi.Parameter(
         default="CrossEntropyLoss",
@@ -95,6 +98,15 @@ class TrainingDependency(object):
     eps = luigi.FloatParameter(
         default=1e-6,
         description="The epsilon to use in optimizer. Default: 1e-6"
+    )
+    # Paper ParT (arXiv:2202.03772): --optimizer Ranger --weight-decay 0 --eps 1e-5
+    weight_decay = luigi.FloatParameter(
+        default=0.01,
+        description=(
+            "Weight decay for the optimizer. Default: 0.01 "
+            "(matches prior implicit torch.optim.AdamW default). "
+            "Use 0 for paper ParT / Ranger."
+        ),
     )
     lr_scheduler = luigi.Parameter(
         default="epoch_lin_decay",

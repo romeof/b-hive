@@ -126,6 +126,9 @@ class DatasetConstructorTask(DatasetDependency, BaseTask):
             else:
                 histograms.append(value.view())  # append view on hist -> np.array
 
+        # drop duplicate intermediate paths (can occur with legacy naming on xrootd)
+        file_list = list(dict.fromkeys(file_list))
+
         training_histograms = {
             key: value for key, value in output.items() if not "output_location" in key
         }

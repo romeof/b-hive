@@ -8,6 +8,7 @@ class ModelName:
     ParticleTransformer = "ParticleTransformer"
     ParticleTransformer2 = "ParticleTransformer2"
     ParticleTransformer2_JetClass = "ParticleTransformer2_JetClass"
+    ParticleTransformer_Paper_JetClass = "ParticleTransformer_Paper_JetClass"
     ParticleTransformer2_LT = "ParticleTransformer2_LT"
     ParticleTransformer2_LT_tau_all = "ParticleTransformer2_LT_tau_all"
     ParticleTransformer2_LT_tau = "ParticleTransformer2_LT_tau"
@@ -60,6 +61,9 @@ def BTaggingModels(model: str = "", *args, **kwargs):
         case ModelName.ParticleTransformer2_JetClass:
             from utils.models.particletransformer2 import ParticleTransformer2_JetClass
             return ParticleTransformer2_JetClass(*args, **kwargs)
+        case ModelName.ParticleTransformer_Paper_JetClass:
+            from utils.models.particletransformer_paper import ParticleTransformer_Paper_JetClass
+            return ParticleTransformer_Paper_JetClass(*args, **kwargs)
         case ModelName.ParticleTransformer2_LT:
             from utils.models.particletransformer2_LT import ParticleTransformer2
             return ParticleTransformer2(*args, **kwargs)

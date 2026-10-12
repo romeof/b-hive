@@ -16,6 +16,7 @@ tests=(
   "test_numpy.sh"
   "test_paired.sh"
   "test_parquet.sh"
+  "test_nano.sh"
 )
 
 printf "\nStarting test run at %s\n\n" "$(date)"

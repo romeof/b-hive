@@ -2,6 +2,22 @@
 
 All notable changes to the b-hive machine learning framework will be documented in this file.
 
+## [1.1.5] - BTV NanoAOD input - 2026-10
+
+#### Added
+- **BTV NanoAOD processor**: `NanoPFCandidateAndVertexProcessor` ([nano_processor.py](utils/coffea_processors/nano_processor.py)) builds datasets from BTV NanoAOD, where each entry is an event with a list of jets. Select it with `processor: NanoPFCandidateAndVertexProcessor`. Output is npz, so pair it with `dataset: NumpyDataset`. The jet selection from `bins_pt`/`bins_eta` and the truth requirement are the same as in `PFCandidateAndVertexProcessing`.
+- **LZ4 output for BTV NanoAOD**: `LZ4NanoPFCandidateAndVertexProcessor` reads like the Nano processor and writes LZ4 files like `LZ4Processing` (same row layout). Pair it with `dataset: LZ4Dataset`; see [deepjet_btvnano_lz4.yml](config/deepjet_btvnano_lz4.yml).
+- **Candidate slots**: candidate features (cpf, npf, vtx, lt) are read from the per-slot branches `<feature>_0 … <feature>_{n-1}`. Slots that the file does not store are filled with 0 (the padding marker). `n_*_candidates: 1` is not supported (same as in the parent processor).
+- **Truths**: `truths` can be given as
+  - a list: names in the `Jet_FlavSplit` table (`isB`, `isBB`, `isGBB`, `isLeptonicB`, `isLeptonicB_C`, `isC`, `isCC`, `isGCC`, `isUD`, `isS`, `isG`, `isTAU`, `isPU`, `isUndefined`) use their FlavSplit code; any other name (e.g. `Jet_isU`) is read as a branch and is true where it is non-zero;
+  - a dict of branch conditions, as in `hlt_run3_pnet.yml`. Conditions can use per-jet branches and event-level branches (e.g. `PV_npvs: [{">": 40}]`). An event-level condition applies to every jet of the event, including pileup jets that pass the pt/eta cut.
+- **Custom features**: `*_custom_features` work as in the other processors and are appended after the base features. Formulas see per-jet branches, event-level branches (broadcast to the jets) and the stacked candidate slots `<feature>` with shape (jets, n). Custom values in empty candidate slots (all base features of the group are 0) are set to 0, so e.g. `np.log` or a ratio does not produce `-inf`/NaN for padding.
+- **Config and test**: [deepjet_btvnano.yml](config/deepjet_btvnano.yml) (DeepJet inputs from BTV Nano, `Jet_logpt` as an example custom feature), its LZ4 copy [deepjet_btvnano_lz4.yml](config/deepjet_btvnano_lz4.yml), and [test_nano.sh](tests/test_nano.sh) (one test per config), also run by `tests/run_all_tests.sh`.
+
+#### Changed
+- **Structured array helpers**: [structured_arrays.py](utils/dataset/structured_arrays.py) gains event-structured readers for features, custom features and dict truths. Existing helpers and other processors are unchanged.
+
+---
 ## [1.1.4] - Truth defaulting fix - 2026-10
 
 #### Added

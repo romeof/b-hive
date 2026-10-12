@@ -1,0 +1,136 @@
+bins_pt:
+- 10
+- 25
+- 30
+- 35
+- 40
+- 45
+- 50
+- 60
+- 75
+- 100
+- 125
+- 150
+- 175
+- 200
+- 250
+- 300
+- 400
+- 500
+- 600
+- 2001
+
+bins_eta:
+- -2.5
+- -2.0
+- -1.5
+- -1.0
+- -0.5
+- 0.5
+- 1
+- 1.5
+- 2.0
+- 2.51
+
+treename:
+  "Events"
+
+processor:
+  "NanoPFCandidateAndVertexProcessor"
+
+dataset:
+  "NumpyDataset"
+
+global_features:
+- "Jet_pt"
+- "Jet_eta"
+- "Jet_DeepJet_nCpfcand"
+- "Jet_DeepJet_nNpfcand"
+- "Jet_DeepJet_nsv"
+- "Jet_DeepJet_npv"
+- "Jet_DeepCSV_trackSumJetEtRatio"
+- "Jet_DeepCSV_trackSumJetDeltaR"
+- "Jet_DeepCSV_vertexCategory"
+- "Jet_DeepCSV_trackSip2dValAboveCharm"
+- "Jet_DeepCSV_trackSip2dSigAboveCharm"
+- "Jet_DeepCSV_trackSip3dValAboveCharm"
+- "Jet_DeepCSV_trackSip3dSigAboveCharm"
+- "Jet_DeepCSV_jetNSelectedTracks"
+- "Jet_DeepCSV_jetNTracksEtaRel"
+
+n_cpf_candidates: 25
+cpf_candidates:
+- "Jet_DeepJet_Cpfcan_BtagPf_trackEtaRel"
+- "Jet_DeepJet_Cpfcan_BtagPf_trackPtRel"
+- "Jet_DeepJet_Cpfcan_BtagPf_trackPPar"
+- "Jet_DeepJet_Cpfcan_BtagPf_trackDeltaR"
+- "Jet_DeepJet_Cpfcan_BtagPf_trackPParRatio"
+- "Jet_DeepJet_Cpfcan_BtagPf_trackSip2dVal"
+- "Jet_DeepJet_Cpfcan_BtagPf_trackSip2dSig"
+- "Jet_DeepJet_Cpfcan_BtagPf_trackSip3dVal"
+- "Jet_DeepJet_Cpfcan_BtagPf_trackSip3dSig"
+- "Jet_DeepJet_Cpfcan_BtagPf_trackJetDistVal"
+- "Jet_DeepJet_Cpfcan_ptrel"
+- "Jet_DeepJet_Cpfcan_drminsv"
+- "Jet_DeepJet_Cpfcan_VTX_ass"
+- "Jet_DeepJet_Cpfcan_puppiw"
+- "Jet_DeepJet_Cpfcan_chi2"
+- "Jet_DeepJet_Cpfcan_quality"
+
+n_npf_candidates: 25
+npf_candidates:
+- "Jet_DeepJet_Npfcan_ptrel"
+- "Jet_DeepJet_Npfcan_deltaR"
+- "Jet_DeepJet_Npfcan_isGamma"
+- "Jet_DeepJet_Npfcan_HadFrac"
+- "Jet_DeepJet_Npfcan_drminsv"
+- "Jet_DeepJet_Npfcan_puppiw"
+
+n_vtx_candidates: 4
+vtx_features:
+- "Jet_DeepJet_sv_pt"
+- "Jet_DeepJet_sv_deltaR"
+- "Jet_DeepJet_sv_mass"
+- "Jet_DeepJet_sv_ntracks"
+- "Jet_DeepJet_sv_chi2"
+- "Jet_DeepJet_sv_normchi2"
+- "Jet_DeepJet_sv_dxy"
+- "Jet_DeepJet_sv_dxysig"
+- "Jet_DeepJet_sv_d3d"
+- "Jet_DeepJet_sv_d3dsig"
+- "Jet_DeepJet_sv_costhetasvpv"
+- "Jet_DeepJet_sv_enratio"
+
+global_custom_features:
+- Jet_logpt: "np.where(np.isnan(np.log(Jet_pt)), -1e3, np.log(Jet_pt))"
+
+truths:
+- "isB"
+- "isBB"
+- "isGBB"
+- "isLeptonicB"
+- "isLeptonicB_C"
+- "isC"
+- "isCC"
+- "isGCC"
+- "isUD"
+- "isS"
+- "isG"
+
+reference_flavour:
+  "isB"
+
+pt_key: "Jet_pt"
+eta_key: "Jet_eta"
+
+processes:
+- "TT"
+- "QCD"
+
+TT:
+ pt_min: 10
+ pt_max: 1000 
+
+QCD:
+ pt_min: 10
+ pt_max: 1000

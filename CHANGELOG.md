@@ -2,6 +2,35 @@
 
 All notable changes to the b-hive machine learning framework will be documented in this file.
 
+## [1.1.6] - Feature attribution and adversarial samples as tasks - 2026-10
+
+#### Added
+- **Feature attribution**: `FeatureAttributionTask` ([feature_attribution.py](tasks/feature_attribution.py)) computes Integrated Gradients (captum) of the trained `best_model.pt` on the test dataset and writes `feature_attributions.pdf` (one bar per model input, normalised to the largest) and `feature_attributions.npy` (the same values, one field per input name).
+  - Per input feature: mean |attribution| over all jets; candidate features are summed over their slots, so padded slots (equal to the zero baseline) add exactly 0.
+  - The names follow the model's own feature lists if the class defines them, otherwise the config features followed by the custom features (`Classifier_base.input_feature_names`).
+  - Parameters: `--ig-n-steps` (default 50), `--ig-method` (default `gausslegendre`), `--ig-max-batches` (default -1 = all batches), `--ig-internal-batch-size` (default 0 = off; memory only, same result). `--ig-method` and `--ig-n-steps` are part of the output path; `--ig-max-batches` is not, so a different value needs a new `--training-version`.
+- **Adversarial samples**: `AdversaryGenerationTask` ([generate_adversaries.py](tasks/generate_adversaries.py)) applies `--test-attack` (`pgd`, `jetfool`, `optimizer`, `nominal`) with the trained model to the test dataset and writes npz files that can be used as a dataset:
+  - `file_<i>_adv.npz`: the attacked model inputs (fields = model input names, slots = the model's `n_*`), `truth` (one-hot over all config truths; the original sub-category such as `isGBB` is kept), `model_truth` (one-hot over the model classes, for analysis), `weight` and `process`. Jets whose truth is in no model class are dropped.
+  - `processed_files.txt`, `histogram.npy` and `weights.json` in the same format as `DatasetConstructorTask`. The histogram is filled with the clean (pre-attack) `pt_key`/`eta_key`; the weights are those of the source dataset.
+  - `config_adversarial.yml`: the config to read these files (feature lists = model inputs, no custom features, the model's `n_*`, `dataset: NumpyDataset`, `data_format: <test attack>_<test dataset version>`, e.g. `pgd_v1_test`) plus an `adversarial` block with the task parameters. This `data_format` is not a valid format, so `DatasetConstructorTask` fails if it is run with this config (e.g. links missing or under the wrong `debug/` path) instead of silently building a clean dataset from `--filelist`; an existing linked dataset is not affected.
+  - `--adversarial-chunk-size`: jets per output file (default 100000, as `DatasetConstructorTask`).
+  - Training on the files is manual for now: copy `config_adversarial.yml` to `config/<name>.yml` and link the three dataset files into `$DATA_PATH/DatasetConstructorTask/<name>/<dataset_version>/`. The files contain only the inputs of the model that generated them, so only that model (or one with the same inputs) can read them. The jets are those of `--test-dataset-version`: to train on adversarial files, generate them from a training sample, otherwise a later evaluation on that test dataset uses jets the model was trained on.
+  - Two runs that differ only in the attack settings write the same jets in the same order (e.g. `--test-attack nominal` vs `pgd` for jet-by-jet comparisons), if `--seed`, `--n-threads`, `--batch-size` and `--adversarial-chunk-size` are the same.
+  - Like the inference datasets, the files contain the duplicated leftover jets at source-file boundaries (up to `batch_size-1` per source file and DataLoader worker).
+  - `LZ4PAIReDTagger` is not supported yet: its dataset yields no global features (so no `pt_key`/`eta_key` for the histogram), and its 4 input groups do not fit the npz layout.
+- **Tests**: `test_modjet.sh` runs `FeatureAttributionTask` and `AdversaryGenerationTask` with MoDJet. `test_numpy.sh` runs `AdversaryGenerationTask` (nominal and pgd) and trains and evaluates `ParticleTransformer2` on the pgd files with [test_numpy_adv.yml](config/test_numpy_adv.yml).
+
+#### Changed
+- **Classifier_base** ([base_model.py](utils/models/base_model.py)): new methods `input_feature_names`, `feature_attribution`, `generate_adversaries` and `feature_writeout`. Training and inference are unchanged.
+- **Tasks**: both new tasks are registered in [law.cfg](law.cfg) (run `law index`).
+- **Environment**: `captum==0.8.0` in [env.yml](env.yml); it is only imported by `FeatureAttributionTask`. Removed a duplicate `yaml` entry and the commented-out torchaudio/torchvision lines.
+- **InferenceTask and TrainingTask** ([inference.py](tasks/inference.py), [training.py](tasks/training.py)): pass the model's input names (`Classifier_base.input_feature_names`) as attack `input_keys`, so all tasks look up the per-feature epsilons of `--attack-individual-factors` / `--test-attack-individual-factors` by the names of the attacked columns.
+  - Inference used the config lists: `--test-attack-individual-factors` now works for models with their own feature lists or custom features (before: crash), and `pgd` also attacks the lt group, as in training (changes attacked ROC curves of `ParticleTransformer2_LT`).
+  - Training used the model's lists but the config lists without custom features as fallback: `--attack-individual-factors` now works for models without their own lists on configs with custom features (e.g. `DeepJet` on BTV NanoAOD; before: crash).
+  - All other results are unchanged.
+- **test_numpy.sh**: copies its ntuple to `$TESTDIRECTORY/data/numpy/` instead of `data/offline/`, where `test_offline.sh` and `test_iterations.sh` store a different ntuple under the same name.
+
+---
 ## [1.1.5] - BTV NanoAOD input - 2026-10
 
 #### Added

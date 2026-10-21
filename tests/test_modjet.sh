@@ -24,6 +24,8 @@ echo "a" | law run ROCCurveTask --training-version $test_version --dataset-versi
 echo "a" | law run ROCCurveTask --training-version $test_version --dataset-version $test_version --config mod_offline_run3 --model-name MoDJet --epochs 1 --test-dataset-version $test_version  --test-attack-magnitude 1.0 --test-attack pgd --remove-output -1
 echo "a" | law run ROCCurveTask --training-version $test_version --dataset-version $test_version --config mod_offline_run3 --model-name MoDJet --epochs 1 --test-dataset-version $test_version  --test-attack-magnitude 1.0 --test-attack jetfool --remove-output -1
 echo "a" | law run ROCCurveTask --training-version $test_version --dataset-version $test_version --config mod_offline_run3 --model-name MoDJet --epochs 1 --test-dataset-version $test_version  --test-attack-magnitude 1.0 --test-attack optimizer --remove-output -1
+echo "a" | law run FeatureAttributionTask --training-version $test_version --dataset-version $test_version --config mod_offline_run3 --model-name MoDJet --epochs 1 --test-dataset-version $test_version --ig-n-steps 8 --ig-max-batches 50 --remove-output -1
+echo "a" | law run AdversaryGenerationTask --training-version $test_version --dataset-version $test_version --config mod_offline_run3 --model-name MoDJet --epochs 1 --test-dataset-version $test_version  --test-attack-magnitude 1.0 --test-attack pgd --remove-output -1
 #
 # create test filelist
 echo "$TESTDIRECTORY/data/ntuple_merged_0.root" > $TESTDIRECTORY/data/filelist.txt
@@ -32,3 +34,5 @@ law run ROCCurveTask --training-version $test_version --dataset-version $test_ve
 law run ROCCurveTask --training-version $test_version --dataset-version $test_version --config mod_offline_run3 --model-name MoDJet --epochs 1 --test-dataset-version $test_version  --test-attack-magnitude 1.0 --test-attack pgd
 law run ROCCurveTask --training-version $test_version --dataset-version $test_version --config mod_offline_run3 --model-name MoDJet --epochs 1 --test-dataset-version $test_version  --test-attack-magnitude 1.0 --test-attack jetfool
 law run ROCCurveTask --training-version $test_version --dataset-version $test_version --config mod_offline_run3 --model-name MoDJet --epochs 1 --test-dataset-version $test_version  --test-attack-magnitude 1.0 --test-attack optimizer
+law run FeatureAttributionTask --training-version $test_version --dataset-version $test_version --config mod_offline_run3 --model-name MoDJet --epochs 1 --test-dataset-version $test_version --ig-n-steps 8 --ig-max-batches 50
+law run AdversaryGenerationTask --training-version $test_version --dataset-version $test_version --config mod_offline_run3 --model-name MoDJet --epochs 1 --test-dataset-version $test_version  --test-attack-magnitude 1.0 --test-attack pgd

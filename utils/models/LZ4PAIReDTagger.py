@@ -731,6 +731,9 @@ class LZ4PAIReDTagger(Classifier_base):
             'sv_vectors': self.sv_vectors,
         }
 
+    def input_feature_names(self):
+        return [self.cpf_candidates, self.cpf_vectors, self.sv_features, self.sv_vectors]
+
     #@profile
     def __init__(
         self,

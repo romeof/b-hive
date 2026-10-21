@@ -354,17 +354,10 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, ValD
         print(rf"Applying {self.attack} attack (attack_magnitude={self.attack_magnitude}, n_iterations={self.attack_iterations}, attack_uncertainty={self.attack_uncertainty}).")
         epsilon_dir = self.input()["dataset"]["file_list"].path.strip("processed_files.txt") + "epsilons/"
 
-        feature_keys = []
-        for name_fts in ['global_features', 'cpf_candidates', 'npf_candidates', 'vtx_features', 'lt_candidates']:
-            if hasattr(model, name_fts):
-                feature_keys.append(getattr(model, name_fts))
-            else:
-                feature_keys.append(config[name_fts] if name_fts in config.keys() else [])
-             
         attack = pick_attack(
             attack=self.attack,
             device=self.device,
-            input_keys=feature_keys,
+            input_keys=model.input_feature_names(),
             integer_positions=model.integers,
             default_values=model.defaults,
             epsilon=self.attack_magnitude,

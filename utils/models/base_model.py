@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import math
+import json
+from itertools import islice
 import torch
 import torch.nn as nn
 import os
@@ -520,6 +522,27 @@ class Classifier_base(nn.Module):
         return losses, float(accuracy), elapsed_column.elapsed_time
 
 
+    def input_feature_names(self):
+        """
+        Feature names of the 5 tensors returned by get_inpt (glob, cpf, npf, vtx, lt), in column order.
+        Same rule as _subselect_features: the model's own list if the class defines one,
+        otherwise the config list followed by the custom features.
+        """
+        groups = [
+            ("global_features", "global_features", "global_custom_features"),
+            ("cpf_candidates", "cpf_candidates", "cpf_custom_features"),
+            ("npf_candidates", "npf_candidates", "npf_custom_features"),
+            ("vtx_features", "vtx_features", "vtx_custom_features"),
+            ("lt_features", "lt_candidates", "lt_custom_features"),
+        ]
+        names = []
+        for model_key, config_key, custom_key in groups:
+            if hasattr(self, model_key):
+                names.append(list(getattr(self, model_key)))
+            else:
+                names.append(self.config.get(config_key, []) + [list(d)[0] for d in self.config.get(custom_key, [])])
+        return names
+
     def _subselect_features(self, tensor, name_fts, custom_name_fts, length):
         """
         Subselects features from a tensor based on the model's feature list or the config.
@@ -847,3 +870,306 @@ class Classifier_base(nn.Module):
                 scheduler.step()
                 
         return train_metrics, validation_metrics
+
+    def feature_attribution(
+        self,
+        dataloader,
+        device,
+        attack=None,
+        loss_fn=None,
+        n_steps=50,
+        method="gausslegendre",
+        internal_batch_size=None,
+        max_batches=None,
+    ):
+        # lazy: captum is only needed here, so training/inference also run in envs without it
+        from captum.attr import IntegratedGradients
+
+        self.eval()
+
+        def forward_wrapper(*inputs):
+            outputs = self(inputs)
+            # Some architectures do not consume every input branch (e.g. optional lt features).
+            # Add a zero-weight dependency so autograd can trace all attribution inputs.
+            dummy = torch.zeros((), device=outputs.device, dtype=outputs.dtype)
+            for inp in inputs:
+                dummy = dummy + inp.sum() * 0.0
+            return outputs + dummy
+
+        elapsed_column = CustomTimeElapsedColumn()
+        total_batches = dataloader.nits_expected
+        if max_batches is not None:
+            total_batches = min(total_batches, max_batches)
+
+        with Progress(
+            TextColumn("{task.description}"),
+            elapsed_column,
+            BarColumn(bar_width=None),
+            TaskProgressColumn(),
+            TimeRemainingColumn(),
+            TextColumn(f"0/~{total_batches} its"),
+            expand=True,
+        ) as progress:
+            with torch.backends.cudnn.flags(enabled=False):
+                ig = IntegratedGradients(forward_wrapper)
+
+                attributions = []
+                N = 0
+                processed_batches = 0
+                task = progress.add_task("Feature Attribution...", total=total_batches)
+                iterator = islice(dataloader, max_batches)
+
+                for x, truth, _, _ in iterator:
+                    x = x.float().to(device, non_blocking=True)
+                    truth = truth.type(torch.LongTensor).to(device, non_blocking=True)
+
+                    inpt, truth = self.get_inpt(
+                        x,
+                        truth=truth,
+                        loss_fn=loss_fn,
+                        attack=attack,
+                        device=device,
+                    )
+
+                    inpt = list(inpt)
+                    for feature in inpt:
+                        feature.requires_grad_(True)
+
+                    attribution = ig.attribute(
+                        inputs=tuple(inpt),
+                        target=truth,
+                        n_steps=n_steps,
+                        method=method,
+                        internal_batch_size=internal_batch_size,
+                    )
+                    attribution = [torch.where(inp == 0, 0.0, a) for inp, a in zip(inpt, attribution)]
+                    attributions.append([a.detach().cpu().numpy() for a in attribution])
+
+                    N += len(truth)
+                    processed_batches += 1
+                    progress.update(
+                        task, advance=1, description=f"Feature Attribution... | Batch size: {len(truth)}"
+                    )
+                    progress.columns[-1].text_format = (
+                        f"{(N // dataloader.dataset.batch_size) / elapsed_column.elapsed_time:.2f} b/s | "
+                        f"{N // dataloader.dataset.batch_size}/~{total_batches} its"
+                    )
+
+                progress.update(task, completed=processed_batches)
+
+        attributions = [np.concatenate(a, axis=0) for a in zip(*attributions)]
+        attributions = [np.mean(np.abs(a), axis=0) for a in attributions]
+
+        return attributions
+
+    def _class_of_config_truth(self):
+        truths = list(self.config["truths"])
+        class_of_truth = np.full(len(truths), -1, dtype=np.int64)
+        for class_index, flavours in enumerate(self.classes.values()):
+            for flav in flavours:
+                class_of_truth[truths.index(flav)] = class_index
+        return class_of_truth
+
+    def generate_adversaries(
+        self,
+        dataloader,
+        device,
+        writeout_path,
+        attack=None,
+        loss_fn=None,
+        chunk_size=100000,
+        verbose=False,
+    ):
+        import hist
+
+        self.eval()
+
+        writeout_inputs = []
+        original_truths = []
+        weights = []
+        processes = []
+
+        chunk_idx = 0
+        total_seen = 0
+        file_list = []
+        metadata = {"chunk_size": [], "sum_weight": [], "chunk_size_per_truth": [], "sum_weight_per_truth": []}
+
+        # same histograms as the processor (DataPreprocessing_BaseClass.truth_hists, saved in tasks/dataset.py),
+        # filled with the clean (pre-attack) pt_key/eta_key of the written jets
+        global_names = self.config["global_features"] + [list(d)[0] for d in self.config.get("global_custom_features", [])]
+        pt_col = global_names.index(self.config.get("pt_key", "jet_pt"))
+        eta_col = global_names.index(self.config.get("eta_key", "jet_eta"))
+        truth_hists = [
+            hist.Hist.new.Variable(self.config["bins_pt"], name="pt")
+            .Variable(self.config["bins_eta"], name="eta")
+            .Int64()
+            for _ in self.config["truths"]
+        ]
+
+        print(
+            f"Will save up to {dataloader.nits_expected * dataloader.dataset.batch_size // chunk_size + 1} files of up to {chunk_size} samples each."
+        )
+
+        class_of_truth = torch.as_tensor(self._class_of_config_truth())
+
+        for (x, truth_index, w, process) in dataloader:
+            truth_index = truth_index.long()
+            truth = class_of_truth[truth_index]
+            keep = truth != -1
+            if not keep.any():
+                continue
+            x, truth, truth_index, w, process = x[keep], truth[keep], truth_index[keep], w[keep], process[keep]
+
+            for i, truth_hist in enumerate(truth_hists):
+                truth_hist.fill(x[truth_index == i, pt_col].numpy(), x[truth_index == i, eta_col].numpy())
+
+            x = x.float().to(device, non_blocking=True)
+            truth = truth.to(device, non_blocking=True)
+            w = w.float().to(device, non_blocking=True)
+            original_truth = truth_index
+
+            with torch.backends.cudnn.flags(enabled=False):
+                inpt, _ = self.get_inpt(
+                    x,
+                    truth=truth,
+                    loss_fn=loss_fn,
+                    attack=attack,
+                    device=device,
+                )
+
+            original_truths.append(original_truth.cpu().numpy().astype(int))
+            weights.append(w.cpu().numpy())
+            processes.append(process.cpu().numpy())
+            writeout_inputs.append([feature.cpu().numpy() for feature in inpt])
+            total_seen += original_truth.shape[0]
+
+            while total_seen >= chunk_size:
+                processes_chunk = np.concatenate(processes)
+                original_truths_chunk = np.concatenate(original_truths)
+                weights_chunk_input = np.concatenate(weights)
+                features_chunk = [
+                    np.concatenate([batch[i] for batch in writeout_inputs], axis=0)
+                    for i in range(len(writeout_inputs[0]))
+                ]
+
+                processes = [processes_chunk[chunk_size:]]
+                original_truths = [original_truths_chunk[chunk_size:]]
+                weights = [weights_chunk_input[chunk_size:]]
+                writeout_inputs = [[arr[chunk_size:] for arr in features_chunk]]
+
+                processes_chunk = processes_chunk[:chunk_size]
+                original_truths_chunk = original_truths_chunk[:chunk_size]
+                weights_chunk_input = weights_chunk_input[:chunk_size]
+                features_chunk = [arr[:chunk_size] for arr in features_chunk]
+
+                file_list.append(self.feature_writeout(
+                    features_chunk,
+                    original_truths_chunk,
+                    weights_chunk_input,
+                    processes_chunk,
+                    chunk_idx=chunk_idx,
+                    writeout_path=writeout_path,
+                    metadata=metadata,
+                    verbose=verbose,
+                ))
+
+                total_seen -= chunk_size
+                chunk_idx += 1
+
+        if total_seen > 0:
+            processes_chunk = np.concatenate(processes)
+            original_truths_chunk = np.concatenate(original_truths)
+            weights_chunk_input = np.concatenate(weights)
+            features_chunk = [
+                np.concatenate([batch[i] for batch in writeout_inputs], axis=0)
+                for i in range(len(writeout_inputs[0]))
+            ]
+
+            file_list.append(self.feature_writeout(
+                features_chunk,
+                original_truths_chunk,
+                weights_chunk_input,
+                processes_chunk,
+                chunk_idx=chunk_idx,
+                writeout_path=writeout_path,
+                metadata=metadata,
+                verbose=verbose,
+            ))
+
+        # same format as DatasetConstructorTask; both list the files in write order, TrainingTask pairs them by position
+        with open(os.path.join(writeout_path, "processed_files.txt"), "w") as f:
+            f.write("\n".join(file_list))
+        with open(os.path.join(writeout_path, "weights.json"), "w") as f:
+            json.dump(metadata, f, indent=2)
+
+        # as tasks/dataset.py: flow-less views in config truth order, float32
+        np.save(
+            f"{writeout_path}/histogram.npy",
+            np.array([truth_hist.view() for truth_hist in truth_hists], dtype=np.float32),
+        )
+
+        return len(file_list)
+
+    def feature_writeout(
+        self,
+        chunked_inputs,
+        original_truths,
+        weights,
+        processes,
+        chunk_idx,
+        writeout_path,
+        metadata,
+        verbose=False,
+    ):
+        """
+        model view: names of the get_inpt tensors (input_feature_names), slot counts from the arrays.
+        Same npz layout as the processor output: global = one float per field, candidates = one (n,) array per field.
+        """
+
+        structured = []
+        for arr, names in zip(chunked_inputs, self.input_feature_names()):
+            if arr.ndim == 2:
+                out = np.empty(len(arr), dtype=[(name, np.float32) for name in names])
+                for j, name in enumerate(names):
+                    out[name] = arr[:, j]
+            else:
+                out = np.empty(len(arr), dtype=[(name, np.float32, (arr.shape[1],)) for name in names])
+                for j, name in enumerate(names):
+                    out[name] = arr[:, :, j]
+            structured.append(out)
+        global_arr, cpf_arr, npf_arr, vtx_arr, lt_arr = structured
+
+        truths = list(self.config["truths"])
+        truth_structured = np.zeros(len(original_truths), dtype=[(name, bool) for name in truths])
+        for i, name in enumerate(truths):
+            truth_structured[name] = original_truths == i
+
+        model_classes = self._class_of_config_truth()[original_truths]
+        model_truth = np.zeros(len(original_truths), dtype=[(name, bool) for name in self.classes])
+        for class_index, name in enumerate(self.classes):
+            model_truth[name] = model_classes == class_index
+
+        if verbose:
+            print(f"Writing adversarial chunk {chunk_idx} with {len(original_truths)} rows")
+
+        # same per-file entries as merge_datasets writes to weights.json (original_truths = config-truth index)
+        n_truths = len(truths)
+        metadata["chunk_size"].append(len(original_truths))
+        metadata["sum_weight"].append(float(weights.sum()))
+        metadata["chunk_size_per_truth"].append(np.bincount(original_truths, minlength=n_truths).tolist())
+        metadata["sum_weight_per_truth"].append(np.bincount(original_truths, weights=weights, minlength=n_truths).tolist())
+
+        filename = f"{writeout_path}/file_{chunk_idx}_adv.npz"
+        np.savez(
+            filename,
+            global_features=global_arr,
+            cpf_arr=cpf_arr,
+            npf_arr=npf_arr,
+            vtx_arr=vtx_arr,
+            lt_arr=lt_arr,
+            truth=truth_structured,
+            model_truth=model_truth,
+            weight=weights,
+            process=processes,
+        )
+        return filename

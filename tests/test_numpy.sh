@@ -16,8 +16,8 @@ if [ -z "$TESTDIRECTORY" ]; then
 fi
 
 # Ensure data directory exists
-mkdir -p "$TESTDIRECTORY/data/offline"
-DEST_FILE="$TESTDIRECTORY/data/offline/ntuple_merged_0.root"
+mkdir -p "$TESTDIRECTORY/data/numpy"
+DEST_FILE="$TESTDIRECTORY/data/numpy/ntuple_merged_0.root"
 
 # Copy or download the file
 if [ ! -f $DEST_FILE ]; then
@@ -40,11 +40,11 @@ if [ ! -f $DEST_FILE ]; then
 fi
 
 # Create filelist
-FILELIST="$TESTDIRECTORY/data/offline/filelist.txt"
+FILELIST="$TESTDIRECTORY/data/numpy/filelist.txt"
 echo "$DEST_FILE" > "$FILELIST"
 
-for task in TrainingTask InferenceTask ROCCurveTask; do #DatasetConstructorTask
-    for config in part_run3_npy; do
+for task in TrainingTask InferenceTask ROCCurveTask AdversaryGenerationTask; do #DatasetConstructorTask
+    for config in part_run3_npy test_numpy_adv; do
         path="$DATA_PATH/$task/$config/debug/$test_version"
         if [ -d "$path" ]; then
             rm -r "$path"
@@ -80,6 +80,91 @@ time law run ROCCurveTask \
         --n-threads 1 \
         --mixed-precision False \
         --training-precision float16 
+
+
+printf "\n+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++\n"
+printf "+         Test 2:  AdversaryGenerationTask + nominal + part_run3 + ParticleTransformer2                            +\n"
+printf "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++\n\n"
+
+time law run AdversaryGenerationTask \
+        --debug True \
+        --DatasetConstructorTask-chunk-size 1000 \
+        --config part_run3_npy \
+        --training-version $test_version \
+        --dataset-version $test_version \
+        --filelist $FILELIST \
+        --test-dataset-version $test_version \
+        --test-filelist $FILELIST  \
+        --model-name ParticleTransformer2 \
+        --TrainingTask-loss-weighting True \
+        --epochs 1 \
+        --batch-size 4 \
+        --lr-scheduler epoch_lin_decay \
+        --lr-decay-factor 0.1 \
+        --optimizer Adam \
+        --adversarial-chunk-size 1000 \
+        --n-threads 1 \
+        --mixed-precision False
+
+printf "\n+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++\n"
+printf "+         Test 3:  AdversaryGenerationTask + pgd + part_run3 + ParticleTransformer2                            +\n"
+printf "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++\n\n"
+
+time law run AdversaryGenerationTask \
+        --debug True \
+        --DatasetConstructorTask-chunk-size 1000 \
+        --config part_run3_npy \
+        --training-version $test_version \
+        --dataset-version $test_version \
+        --filelist $FILELIST \
+        --test-dataset-version $test_version \
+        --test-filelist $FILELIST  \
+        --model-name ParticleTransformer2 \
+        --TrainingTask-loss-weighting True \
+        --epochs 1 \
+        --batch-size 4 \
+        --lr-scheduler epoch_lin_decay \
+        --lr-decay-factor 0.1 \
+        --optimizer Adam \
+        --test-attack pgd \
+        --test-attack-magnitude 1.0 \
+        --adversarial-chunk-size 1000 \
+        --n-threads 1 \
+        --mixed-precision False
+
+printf "\n+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++\n"
+printf "+         Test 4:  ROCCurveTask on the adversarial files of Test 3 (pgd) + ParticleTransformer2                            +\n"
+printf "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++\n\n"
+
+# the cleanup loop removed old adversary outputs, so exactly one pgd output directory exists
+ADV_DIR=$(dirname "$(find "$DATA_PATH/AdversaryGenerationTask/part_run3_npy/debug/$test_version" \
+                     -path "*test_attack_pgd*" -name config_adversarial.yml)")
+# config/test_numpy_adv.yml must describe these files: same content as the generated config, without the provenance block
+python - "$ADV_DIR/config_adversarial.yml" <<'EOF'
+import sys, yaml
+from utils.config.config_loader import ConfigLoader
+generated = yaml.safe_load(open(sys.argv[1]))
+generated.pop("adversarial")
+assert generated == ConfigLoader.load_config("test_numpy_adv"), "config/test_numpy_adv.yml differs from the generated config_adversarial.yml"
+EOF
+DST="$DATA_PATH/DatasetConstructorTask/test_numpy_adv/debug/$test_version"
+mkdir -p "$DST"
+ln -sf "$ADV_DIR/processed_files.txt" "$ADV_DIR/histogram.npy" "$ADV_DIR/weights.json" "$DST/"
+
+time law run ROCCurveTask \
+        --debug True \
+        --config test_numpy_adv \
+        --training-version $test_version \
+        --dataset-version $test_version \
+        --filelist $FILELIST \
+        --test-dataset-version $test_version \
+        --test-filelist $FILELIST \
+        --model-name ParticleTransformer2 \
+        --TrainingTask-loss-weighting True \
+        --epochs 1 \
+        --batch-size 4 \
+        --n-threads 1 \
+        --mixed-precision False
 
 printf "\n+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++\n"
 printf "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++\n"

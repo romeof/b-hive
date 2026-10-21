@@ -110,14 +110,10 @@ class InferenceTask(
             + "epsilons/"
         )
 
-        feature_keys = [
-            config[name] if name in config.keys() else [] 
-            for name in ['global_features', 'cpf_candidates', 'npf_candidates', 'vtx_features']
-        ]
         attack = pick_attack(
             attack=self.test_attack,
             device=self.device,
-            input_keys=feature_keys,
+            input_keys=model.input_feature_names(),
             integer_positions=model.integers,
             default_values=model.defaults,
             epsilon=self.test_attack_magnitude,

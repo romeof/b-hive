@@ -1,0 +1,133 @@
+bins_pt:
+- 0
+- 10
+- 25
+- 30
+- 35
+- 40
+- 45
+- 50
+- 60
+- 75
+- 100
+- 125
+- 150
+- 175
+- 200
+- 250
+- 300
+- 400
+- 500
+- 600
+- 2001
+
+bins_eta:
+- -1.0
+- -0.5
+- 0.5
+- 1.0
+- 1.5
+- 2.0
+- 2.5
+- 5.0
+
+n_cpf_candidates: 0
+n_lt_candidates: 0
+n_npf_candidates: 0
+n_vtx_candidates: 0
+
+treename:
+  "Events"
+
+global_features:
+- "V_candidate_mass"
+- "V_candidate_pt"
+- "dilep_dr"
+- "dilep_deltaPhi"
+- "dilep_deltaEta"
+- "dijet_m"
+- "dijet_pt"
+- "dijet_dr"
+- "dijet_deltaPhi"
+- "dijet_deltaEta"
+- "dijet_CvsL_max"
+- "dijet_CvsL_min"
+- "dijet_CvsB_max"
+- "dijet_CvsB_min"
+- "dijet_pt_max"
+- "dijet_pt_min"
+- "VH_pt_ratio"
+- "VH_deltaPhi"
+- "deltaR_l2_j1"
+- "deltaR_l2_j2"
+- "deltaR_l1_j1"
+- "deltaR_l1_j2"
+- "nJetGood"
+- "pt_asymmetry"
+- "c_centrality"
+- "CvsL_over_CvsB_max"
+- "CvsL_over_CvsB_min"
+- "Cvsl_sum"
+- "Cvsb_sum"
+- "fitted_pt_ratio"
+- "fitted_delta_eta"
+- "fitted_pt_jet1"
+- "fitted_Z_mass"
+- "fitted_delta_phi"
+- "fitted_pt_jet2"
+- "fitted_H_mass"
+- "fitted_H_pt"
+
+# for --bdt-train-parity (0: even, 1: odd); computed before the float32 conversion, so "EventNr % 2" is exact
+global_custom_features:
+- event_parity: "EventParity"
+
+truths:
+  - is2L_cc
+  - isTT_dilep
+  - isTT_semilep
+  - isTT_had
+  - is1L_cc
+  - is0L_cc
+  - is2L_bb
+  - is1L_bb
+  - is0L_bb
+  - isWW
+  - isWZ
+  - isZZ
+  - isQCD
+  - isZjets
+  - isWjets
+  - isSingleTop
+  - is_DY_bx
+  - is_DY_cx
+  - is_DY_ll
+  - is_DY_incl
+  - is_Wjets_bx
+  - is_Wjets_cx
+  - is_Wjets_ll
+  - is_Wjets_incl
+  - is_Zjets_bx
+  - is_Zjets_cx
+  - is_Zjets_ll
+  - is_Zjets_incl
+  - isJets_bx
+  - isJets_cx
+  - isJets_ll
+  - isJets_incl
+
+processes:
+- "default"
+processor:
+  "LZ4Processing"
+dataset:
+  "LZ4Dataset"
+data_precision:
+  "float32"
+
+reference_flavour:
+  "is2L_cc"
+pt_key:
+  "dijet_pt"
+eta_key:
+  "dijet_deltaEta"

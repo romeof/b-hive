@@ -344,7 +344,9 @@ Now have a looko at the results and start training your tagger on a real dataset
 
 This describes how to add new models and configs TODO!
 
-Classifiers are based on the parent class `utils/models/base_model.py`. Each model `utils/models` is a child class with its own specification regarding `forward()` function. Other methods could be directly overwritten in the child class, but don't change `base_model.py`.
+PyTorch classifiers are based on the parent class `utils/models/base_model.py`. Each model `utils/models` is a child class with its own specification regarding `forward()` function. Other methods could be directly overwritten in the child class, but don't change `base_model.py`.
+
+LightGBM BDTs (`--model-type BDT`) are based on `utils/models/baseBDT_LightGBM.py`. A BDT model class only defines its `classes` and input `features` (example: `utils/models/LightGBM_BDT_vhcc.py`); the tree size and training settings are law parameters (`--max-depth`, `--num-leaves`, `--bdt-learning-rate`, ...) and part of the output path.
 
 ## MLflow Tracking
 

@@ -36,7 +36,9 @@ class ModelName:
     ParticleNet = "ParticleNet"
     DeepJet_PAIReD = "DeepJet_PAIReD"
     #ParT_cls = "ParT_cls"
-
+    VHccBDT_multiclass_test = "VHccBDT_multiclass_test"
+    VHccBDT_3C_2L_incl = "VHccBDT_3C_2L_incl"
+    VHccBDT_6C_2L_flav = "VHccBDT_6C_2L_flav"
     
 def BTaggingModels(model: str = "", *args, **kwargs):
     match model:
@@ -124,6 +126,15 @@ def BTaggingModels(model: str = "", *args, **kwargs):
         case ModelName.DeepJet_PAIReD:
             from utils.models.deepjet import DeepJet_PAIReD   
             return DeepJet_PAIReD(*args, **kwargs)
+        case ModelName.VHccBDT_multiclass_test:
+            from utils.models.LightGBM_BDT_vhcc import VHccBDT_multiclass_test
+            return VHccBDT_multiclass_test(*args, **kwargs)
+        case ModelName.VHccBDT_3C_2L_incl:
+            from utils.models.LightGBM_BDT_vhcc import VHccBDT_3C_2L_incl
+            return VHccBDT_3C_2L_incl(*args, **kwargs)
+        case ModelName.VHccBDT_6C_2L_flav:
+            from utils.models.LightGBM_BDT_vhcc import VHccBDT_6C_2L_flav
+            return VHccBDT_6C_2L_flav(*args, **kwargs)
         case _:
             raise NotImplementedError(f"The model '{model}' is not implemented.")
 '''

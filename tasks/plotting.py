@@ -20,7 +20,8 @@ from tasks.parameter_mixins import (
     TrainingDependency,
     TestAttackDependency,
     TestDatasetDependency,
-    ValDatasetDependency
+    ValDatasetDependency,
+    TrainingBDTDependency,
 )
 from tasks.training import TrainingTask
 from utils.config.config_loader import ConfigLoader
@@ -31,8 +32,13 @@ import torch
 
 
 class ROCCurveTask(
-    TestAttackDependency, AttackDependency, TrainingDependency, TestDatasetDependency, DatasetDependency, ValDatasetDependency, BaseTask
+    TrainingBDTDependency, TestAttackDependency, AttackDependency, TrainingDependency, TestDatasetDependency, DatasetDependency, ValDatasetDependency, BaseTask
 ):
+    def store_parts(self):
+        if self.model_type == "BDT":
+            return self.bdt_store_parts()
+        return super().store_parts()
+
     def requires(self):
         return {
             "training": TrainingTask.req(self),
@@ -48,6 +54,8 @@ class ROCCurveTask(
         return law.LocalDirectoryTarget(self.local_path())
 
     def run(self):
+        if self.model_type == "BDT":
+            return self.run_bdt()
         os.makedirs(self.local_path(), exist_ok=True)
         self.set_device()
         config = ConfigLoader.load_config(self.config)
@@ -113,3 +121,55 @@ class ROCCurveTask(
                 name=proc,
                 xmin=0, ymin=1e-5
             )
+
+    def run_bdt(self):
+        # BDT plotting is imported here so DNN runs do not load it
+        from utils.plotting import bdt_plotting
+
+        os.makedirs(self.local_path(), exist_ok=True)
+        config = ConfigLoader.load_config(self.config)
+
+        predictions = np.load(self.input()["inference"]["prediction"].path, allow_pickle=True)
+        truth = np.load(self.input()["inference"]["truth"].path, allow_pickle=True)
+
+        model = BTaggingModels(self.model_name, config)
+        model.load(self.input()["training"]["best_model"].path)
+        class_names = list(model.classes)
+
+        print("Plotting ROC curves...")
+        discs, truths, vetos, labels, xlabels, ylabels = model.calculate_roc_list(predictions, truth)
+        plot_roc_list(
+            discs=discs,
+            truths=truths,
+            vetos=vetos,
+            labels=labels,
+            xlabels=xlabels,
+            ylabels=ylabels,
+            output_directory=self.local_path(),
+            pt_min=0,
+            pt_max=np.inf,
+            name=self.model_name,
+            xmin=0,
+            ymin=1e-5,
+            object_label="",
+        )
+
+        print("Plotting confusion matrices...")
+        for normalize in ("true", "pred"):
+            cm = bdt_plotting.confusion_matrix(predictions, truth, len(class_names), normalize)
+            bdt_plotting.plot_confusion_matrix(cm, class_names, self.local_path(), normalize)
+
+        print("Plotting loss and accuracy curves...")
+        curves = bdt_plotting.load_training_curves(
+            self.input()["training"]["training_metrics"].path,
+            self.input()["training"]["validation_metrics"].path,
+        )
+        bdt_plotting.plot_training_curves(curves, self.local_path())
+
+        print("Plotting class probabilities...")
+        probs = bdt_plotting.probabilities_by_true_class(predictions, truth, class_names)
+        bdt_plotting.plot_class_probabilities(probs, self.local_path(), model.class_colors)
+
+        print("Plotting feature importances...")
+        importances = bdt_plotting.feature_importances(model.model, class_names)
+        bdt_plotting.plot_feature_importances(importances, self.local_path(), model.class_colors)

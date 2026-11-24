@@ -2,6 +2,33 @@
 
 All notable changes to the b-hive machine learning framework will be documented in this file.
 
+## [1.1.7] - BDT training - 2026-11
+
+#### Added
+- **BDT training with LightGBM**: `--model-type BDT` (default `DNN`) runs `TrainingTask`, `InferenceTask` and `ROCCurveTask` with a LightGBM BDT instead of a PyTorch model.
+  - [baseBDT_LightGBM.py](utils/models/baseBDT_LightGBM.py): `BaseLightBDTClassifier`, the base of every multiclass BDT (training incl. Optuna, prediction, save/load, ROC curve inputs). A BDT model class only defines `classes` (output class → config truths, as for the DNN models) and `features` (names from `global_features` or `global_custom_features` of the config). It may override `boosting_type`, `early_stopping_rounds`, `optuna_ranges` and `class_colors` (plot colors per class name; others get tab10 colors).
+  - [LightGBM_BDT_vhcc.py](utils/models/LightGBM_BDT_vhcc.py): BDTs of the VH(cc) 2-lepton analysis. Registered: `VHccBDT_multiclass_test` (used by `test_bdt.sh`), `VHccBDT_3C_2L_incl` and `VHccBDT_6C_2L_flav`.
+  - Parameters (tagged `[BDT]` in `--help`): `--bdt-num-iterations`, `--bdt-learning-rate`, `--max-depth` (default -1 = no limit), `--num-leaves`, `--min-data-in-leaf`, `--max-bin`, `--bdt-early-stopping`, `--optuna-metric`, `--optuna-n-trials`, `--bdt-train-parity`. `--n-threads` sets LightGBM's threads, `--seed` makes a BDT training reproducible.
+  - Output path: `.../<dataset_version>/BDT/<training_version>/<model_name>/bdt_train_parity_<p>/bdt_num_iterations_<N>/max_depth_<D>/num_leaves_<L>/min_data_in_leaf_<M>/optuna_None`, with Optuna `.../bdt_num_iterations_<N>/optuna_<metric>/optuna_ntrials_<T>`. `--bdt-learning-rate`, `--max-bin` and `--bdt-early-stopping` are not part of the path.
+  - Outputs: `model.txt` (all iterations) and `best_model.txt` (iteration with the lowest validation loss, as `best_model.pt` for the DNN), `training_metrics.npz`, `validation_metrics.npz`, `best_optuna_params.json` (all LightGBM parameters of the final model and `best_iteration`, with and without Optuna); `prediction.npy` holds class probabilities.
+  - Optuna (`--optuna-metric macro|weighted|per_class_min`) tunes learning rate, `num_leaves`, `max_depth` and `min_data_in_leaf`; setting these flags in an Optuna run stops it with an error. The tuned values are in `best_optuna_params.json`, not in the path. The final model is the best trial.
+  - ROC plots ([bdt_plotting.py](utils/plotting/bdt_plotting.py)), all made by `ROCCurveTask` as png: ROC curve of each class vs all others (png and pdf, from the shared `plot_roc_list`), confusion matrices normalised by true class (efficiency) and by predicted class (purity), class probabilities, loss and accuracy curves, feature importances (gain, from the LightGBM booster) per class and global.
+- **Training/validation split of a BDT**: without `--val-dataset-version`, the BDT reads all files of the dataset (or the first `--n-train-files`) and puts each event into training with probability `--train-val-split`, else into validation (seeded by `--seed`). Unlike the file split of the DNN, this does not depend on the chunk size: one large file or an unbalanced dataset still gives independent training and validation events of every class. With `--val-dataset-version` the training and validation files are used as given. Only training and validation are held in memory at once (LightGBM trains on all events together), reduced to the model features and parity per batch; inference predicts batch by batch.
+- **Event parity**: with `--bdt-train-parity even|odd` a BDT trains and validates on the events of that parity and runs inference on the other ones, so one dataset gives independent training and test events. The flag needs the global custom feature `event_parity` (0: even, 1: odd) in the config, e.g. `event_parity: "EventNr % 2"` or a stored parity branch. Custom features are computed before the conversion to `data_precision`, so `EventNr % 2` is exact also for event numbers above 2^24.
+- **Config** [BDT_ZLL.yml](config/BDT_ZLL.yml) and **test** [test_bdt.sh](tests/test_bdt.sh) (also in `run_all_tests.sh`).
+- **Unused flags**: a run that sets a parameter its model type does not use (e.g. `--epochs` with `--model-type BDT`, or a BDT flag with a DNN) stops with an error.
+
+#### Changed
+- **Tasks**: `TrainingTask`, `InferenceTask` and `ROCCurveTask` get the mixin `TrainingBDTDependency` and one "if BDT" branch per method; the DNN code, paths and results are unchanged. The train/validation file split of `TrainingTask` moved unchanged into `_train_val_files()`, used by the DNN and by a BDT with `--val-dataset-version`.
+- **Environment**: `lightgbm=4.6` and `optuna=4.5` in [env.yml](env.yml); both are only imported for BDTs.
+- **Tests**: `test_MoD.sh` uses its own `test_version` (it was `test_offline`), `test_modjet.sh` copies its ntuple from the b-hive test-file area on EOS.
+
+#### Notes for BDTs
+- `--TrainingTask-loss-weighting True` gives class weights from the dataset histogram; without it the BDT is trained without weights. The pt/eta weighted sampling of the jet taggers is never used, because it would give every class the (`pt_key`, `eta_key`) shape of `reference_flavour`, and for an analysis BDT these are inputs.
+- Events with a NaN/inf in any feature are dropped by the processor, so LightGBM never sees missing values.
+- `--batch-size` changes which events a BDT sees: the dataset reads in batches and drops the last partial batch (up to `batch_size`-1 events) in training, validation and inference.
+- `WorkingPointTask`, `FeatureAttributionTask` and `AdversaryGenerationTask` are DNN-only. BDT ROC curves use all test events (no per-process pt/eta cuts).
+
 ## [1.1.6] - Feature attribution and adversarial samples as tasks - 2026-10
 
 #### Added

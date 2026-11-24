@@ -1,6 +1,6 @@
 #!/bin/bash
 
-test_version="test_offline"
+test_version="test_MoD"
 
 # Abort on errors
 set -e

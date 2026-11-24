@@ -22,6 +22,7 @@ from tasks.parameter_mixins import (
     DatasetDependency,
     ValDatasetDependency,
     TrainingDependency,
+    TrainingBDTDependency,
 )
 from utils.config.config_loader import ConfigLoader
 from utils.models.models import BTaggingModels
@@ -112,7 +113,7 @@ def load_resume_training(model, path, device, output, optimizer=None, scheduler=
     return model, optimizer, scheduler, ran_epochs, train_metrics, validation_metrics, best_loss_val
 
 
-class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, ValDatasetDependency, BaseTask):
+class TrainingTask(TrainingBDTDependency, AttackDependency, TrainingDependency, DatasetDependency, ValDatasetDependency, BaseTask):
     loss_weighting = luigi.BoolParameter(
         False,
         description="Whether to weight the loss or use weighted sampling from the dataset (default).",
@@ -154,6 +155,11 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, ValD
         description="Save model checkpoint every N iterations. Only used when use_iterations=True. Default: 10 000."
     )
 
+    def store_parts(self):
+        if self.model_type == "BDT":
+            return self.bdt_store_parts()
+        return super().store_parts()
+
     def requires(self):
         req = {
             "dataset": DatasetConstructorTask.req(
@@ -171,6 +177,8 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, ValD
         return req
 
     def output(self):
+        if self.model_type == "BDT":
+            return self.output_bdt()
         if self.use_iterations:
             index = self.total_iterations
         else:
@@ -204,44 +212,7 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, ValD
             ),
         }
 
-    def run(self):
-        DataLoader, torch, np, pick_attack, plot_roc_list, plot_losses, plot_accuracy, SchedulerLoader, OptimizerLoader, DatasetLoader, Module = import_libraries()
-        
-        self.set_device()
-
-        #MLflow tracking setup (optional)
-        if self.track_mlflow:
-            mlflow_path = f"{self.data_path()}/MLflow_output/"
-            os.makedirs(mlflow_path, exist_ok=True)
-            mlflow_uri = os.environ.get("MLFLOW_TRACKING_URI")
-            if not mlflow_uri:
-                warnings.warn("MLFLOW_TRACKING_URI not set. Tracking will default to MLflow_output directory", category=UserWarning)
-                mlflow.set_tracking_uri(f"file://{mlflow_path}")
-            mlflow.set_experiment(self.config)
-            mlflow.enable_system_metrics_logging()
-            mlflow.start_run(run_name=self.mlrun_name())
-            mlflow_run = mlflow.active_run()
-            print(f"Active MLflow run name: {mlflow_run.info.run_name}, run_id: {mlflow_run.info.run_id}")
-        else:
-            mlflow_run = None
-            print("MLFLOW_TRACKING_URI not set. Skipping MLflow tracking.")
-
-        #If MLflow tracking active, log important parameters
-        if mlflow_run:
-            mlflow.log_param("Model Name", self.model_name)
-            mlflow.log_param("Optimizer", self.optimizer)
-            mlflow.log_param("Epochs", self.epochs)
-            mlflow.log_param("Learning Rate", self.learning_rate)
-            mlflow.log_param("Batch Size", self.batch_size)
-            mlflow.log_param("Loss Function", self.loss_function)
-            mlflow.log_param("Betas", self.betas)
-            mlflow.log_param("Epsilon", self.eps)
-
-        # Load config
-        config = ConfigLoader.load_config(self.config)
-
-        # Load files
-        os.makedirs(self.local_path(), exist_ok=True)
+    def _train_val_files(self):
         print("Loading Dataset")
         files = self.input()["dataset"]["file_list"].load().split("\n")
         if not os.path.exists(files[-1]):
@@ -282,6 +253,49 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, ValD
             validation_files = [validation_files]
         print(f"#Train files: {len(training_files)}")
         print(f"#Val files: {len(validation_files)}")
+        return training_files, validation_files, indices
+
+    def run(self):
+        if self.model_type == "BDT":
+            return self.run_bdt()
+        DataLoader, torch, np, pick_attack, plot_roc_list, plot_losses, plot_accuracy, SchedulerLoader, OptimizerLoader, DatasetLoader, Module = import_libraries()
+        
+        self.set_device()
+
+        #MLflow tracking setup (optional)
+        if self.track_mlflow:
+            mlflow_path = f"{self.data_path()}/MLflow_output/"
+            os.makedirs(mlflow_path, exist_ok=True)
+            mlflow_uri = os.environ.get("MLFLOW_TRACKING_URI")
+            if not mlflow_uri:
+                warnings.warn("MLFLOW_TRACKING_URI not set. Tracking will default to MLflow_output directory", category=UserWarning)
+                mlflow.set_tracking_uri(f"file://{mlflow_path}")
+            mlflow.set_experiment(self.config)
+            mlflow.enable_system_metrics_logging()
+            mlflow.start_run(run_name=self.mlrun_name())
+            mlflow_run = mlflow.active_run()
+            print(f"Active MLflow run name: {mlflow_run.info.run_name}, run_id: {mlflow_run.info.run_id}")
+        else:
+            mlflow_run = None
+            print("MLFLOW_TRACKING_URI not set. Skipping MLflow tracking.")
+
+        #If MLflow tracking active, log important parameters
+        if mlflow_run:
+            mlflow.log_param("Model Name", self.model_name)
+            mlflow.log_param("Optimizer", self.optimizer)
+            mlflow.log_param("Epochs", self.epochs)
+            mlflow.log_param("Learning Rate", self.learning_rate)
+            mlflow.log_param("Batch Size", self.batch_size)
+            mlflow.log_param("Loss Function", self.loss_function)
+            mlflow.log_param("Betas", self.betas)
+            mlflow.log_param("Epsilon", self.eps)
+
+        # Load config
+        config = ConfigLoader.load_config(self.config)
+
+        # Load files
+        os.makedirs(self.local_path(), exist_ok=True)
+        training_files, validation_files, indices = self._train_val_files()
 
         # Model Defintion
         if issubclass(type(model := BTaggingModels(self.model_name, config)), torch.nn.Module):
@@ -322,8 +336,8 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, ValD
                 chunk_sizes_train = chunk_sizes_train[:self.n_train_files]
                 sum_weights_train = sum_weights_train[:self.n_train_files]
         else:
-            chunk_sizes_train, chunk_sizes_val = chunk_sizes[:n_train], chunk_sizes[-n_val:]
-            sum_weights_train, sum_weights_val = sum_weights[:n_train], sum_weights[-n_val:]
+            chunk_sizes_train, chunk_sizes_val = chunk_sizes[:len(training_files)], chunk_sizes[-len(validation_files):]
+            sum_weights_train, sum_weights_val = sum_weights[:len(training_files)], sum_weights[-len(validation_files):]
 
         if self.loss_weighting:
             print("Using loss weighting")
@@ -538,3 +552,112 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, ValD
                 print(f"Error ending MLflow run: {e}")
 
         print("Training finished.")
+
+    def output_bdt(self):
+        return {
+            "training_metrics": self.local_target("training_metrics.npz"),
+            "validation_metrics": self.local_target("validation_metrics.npz"),
+            "model": self.local_target("model.txt"),
+            "best_model": self.local_target("best_model.txt"),
+            "best_optuna_params": self.local_target("best_optuna_params.json"),
+        }
+
+    def run_bdt(self):
+        _, _, np, _, _, _, _, _, _, DatasetLoader, _ = import_libraries()
+
+        config = ConfigLoader.load_config(self.config)
+
+        random.seed(self.seed)
+        np.random.seed(self.seed)
+
+        # Load files
+        os.makedirs(self.local_path(), exist_ok=True)
+        if self.val_dataset_version:
+            training_files, validation_files, _ = self._train_val_files()
+        else:
+            # One dataset: train_model splits its events (not its files) into training and validation, so a
+            # few large or unbalanced files still give two independent sets that contain every class
+            training_files = self.input()["dataset"]["file_list"].load().split("\n")
+            if not os.path.exists(training_files[-1]):
+                training_files = training_files[:-1]
+            if self.n_train_files != -1:
+                training_files = training_files[:self.n_train_files]
+            print(f"#Files: {len(training_files)}, split per event into training and validation ({self.train_val_split})")
+
+        # Model Definition
+        model = BTaggingModels(
+            self.model_name,
+            config,
+            num_iterations=self.bdt_num_iterations,
+            bdt_learning_rate=self.bdt_learning_rate,
+            max_depth=self.max_depth,
+            min_data_in_leaf=self.min_data_in_leaf,
+            num_leaves=self.num_leaves,
+            random_state=self.seed,
+            bdt_early_stopping=self.bdt_early_stopping,
+            max_bin=self.max_bin,
+            optuna_metric=self.optuna_metric,
+            optuna_n_trials=self.optuna_n_trials,
+            n_threads=self.n_threads,
+            train_parity=self.bdt_train_parity,
+        )
+
+        if self.loss_weighting:
+            print("Using loss weighting")
+            class_weights = compute_class_weights(
+                classes=model.classes,
+                truths=config["truths"],
+                histogram_path=self.input()["dataset"]["histogram"].path,
+                dtype=np.float32,
+                device="cpu",
+            )
+        else:
+            print("Using no weights")
+            class_weights = None
+
+        # Load datasets
+        datasetClass = DatasetLoader(config["dataset"])
+
+        training_data = datasetClass(
+            files=training_files,
+            model_classes=model.classes,
+            config=config,
+            data_type="training",
+            weighted_sampling=False,
+            device="cpu",
+            verbose=self.verbose,
+            batch_size=self.batch_size,
+        )
+
+        validation_data = None
+        if self.val_dataset_version:
+            validation_data = datasetClass(
+                files=validation_files,
+                model_classes=model.classes,
+                config=config,
+                data_type="validation",
+                weighted_sampling=False,
+                device="cpu",
+                verbose=self.verbose,
+                batch_size=self.batch_size,
+            )
+
+        print("Start training BDT")
+        train_metrics, validation_metrics, best_optuna_params = model.train_model(
+            training_data=training_data,
+            validation_data=validation_data,
+            train_val_split=self.train_val_split,
+            directory=self.local_path(),
+            device="cpu",
+            class_weights=class_weights,
+        )
+        print("Training finished.")
+
+        # Save metrics
+        self.output()["training_metrics"].dump(train_metrics)
+        self.output()["validation_metrics"].dump(validation_metrics)
+        model.save(self.output()["model"].path)
+        model.save(self.output()["best_model"].path, num_iteration=model.best_iteration)
+        print(f"Model saved to {self.output()['model'].path}")
+        print(f"Best model saved to {self.output()['best_model'].path}")
+        self.output()["best_optuna_params"].dump(best_optuna_params)

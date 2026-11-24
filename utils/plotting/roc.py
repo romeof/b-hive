@@ -33,6 +33,7 @@ def plot_roc_list(
     xmin=0.0,ymin=1e-5,
     energy="13.6 TeV",
     save_numpy=True,
+    object_label="jets",
 ):
     color = color_set_list[0]
     AUC_arr = {}
@@ -72,7 +73,8 @@ def plot_roc_list(
                 output_path=plot_name,
                 colors=color,
                 r_label=energy,
-                xmin=xmin,ymin=ymin
+                xmin=xmin,ymin=ymin,
+                object_label=object_label,
             )
             
     np.save(
@@ -180,6 +182,7 @@ def plot_roc(
     colors=None,
     xmin=None,ymin=None,
     writeout_auc=True,
+    object_label="jets",
 ):
     if not (isinstance(roc_list, list)):
         roc_list = [roc_list]
@@ -229,7 +232,7 @@ def plot_roc(
     plt.grid(which="major", alpha=0.95, color="black")
     title = ""
     if dataset_label:
-        title += f"{dataset_label} jets \n"
+        title += f"{dataset_label} {object_label} \n"
     if pt_min and pt_max:
         title += f"{pt_text}, {eta_text}"
     plt.legend(

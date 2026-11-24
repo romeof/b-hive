@@ -1,6 +1,6 @@
 # Tests
 
-The folder provides six shell scripts that together form the required regression-test suite. Each script both illustrates a typical b-hive workflow and verifies that the corresponding functionality is intact. Successful completion is indicated by the terminal banner “GREAT SUCCESS”. Before committing any modification, run the master script `run_all_tests.sh` or run the individual tests listed below..
+The folder provides shell scripts that together form the required regression-test suite. Each script both illustrates a typical b-hive workflow and verifies that the corresponding functionality is intact. Successful completion is indicated by the terminal banner “GREAT SUCCESS”. Before committing any modification, run the master script `run_all_tests.sh` or run the individual tests listed below..
 
 1) `test_offline.sh`
    This is the biggest test for various combinations of hyperparameters for offline analysis with different models. There are 4 tests inside.
@@ -35,3 +35,7 @@ The folder provides six shell scripts that together form the required regression
    This is the test of PairedJet tagger created for tagging 2 jets together:
    - Test 1:  PAIReD_ParT_cls + LZ4PAIReDTagger
  
+7) `test_bdt.sh`
+   Trains and evaluates a LightGBM BDT (`--model-type BDT`) on CPU, with loss weighting:
+   - Test 1:  BDT_ZLL + VHccBDT_multiclass_test, trained on even and evaluated on odd event numbers (`--bdt-train-parity even`)
+   - Test 2:  BDT_ZLL + VHccBDT_multiclass_test with Optuna hyperparameter optimization

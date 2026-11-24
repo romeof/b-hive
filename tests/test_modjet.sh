@@ -16,7 +16,7 @@ mkdir -p $TESTDIRECTORY/data
 
 # download data
 if [ ! -f $TESTDIRECTORY/data/ntuple_merged_0.root ]; then
-    scp -r $LXUSERNAME@lxplus.cern.ch:/eos/cms/store/group/phys_btag/ParticleEdge/big_dataset/merged_TT/ntuple_merged_0.root $TESTDIRECTORY/data/ntuple_merged_0.root
+    scp -r $LXUSERNAME@lxplus.cern.ch:/eos/cms/store/group/phys_btag/b-hive/test_files/data/MoD/ntuple_merged_0.root $TESTDIRECTORY/data/ntuple_merged_0.root
 fi
 echo "begin teardown of old tests"
 echo "a" | law run ROCCurveTask --training-version $test_version --dataset-version $test_version --config mod_offline_run3 --model-name MoDJet --epochs 1 --test-dataset-version $test_version --remove-output -1

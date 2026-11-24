@@ -11,6 +11,7 @@ from tasks.parameter_mixins import (
     TestAttackDependency,
     TestDatasetDependency,
     TrainingDependency,
+    TrainingBDTDependency,
 )
 
 from utils.adversarial_attacks.pick_attack import pick_attack
@@ -44,6 +45,7 @@ warnings.filterwarnings(
 law.contrib.load("numpy")
 
 class InferenceTask(
+    TrainingBDTDependency,
     TestAttackDependency,
     AttackDependency,
     TrainingDependency,
@@ -52,6 +54,11 @@ class InferenceTask(
     ValDatasetDependency,
     BaseTask,
 ):
+    def store_parts(self):
+        if self.model_type == "BDT":
+            return self.bdt_store_parts()
+        return super().store_parts()
+
     def requires(self):
         return {
             "training": TrainingTask.req(
@@ -65,6 +72,8 @@ class InferenceTask(
         }
 
     def output(self):
+        if self.model_type == "BDT":
+            return self.output_bdt()
         return {
             "prediction": self.local_target("prediction.npy"),
             "process": self.local_target("process.npy"),
@@ -74,6 +83,8 @@ class InferenceTask(
         }
 
     def run(self):
+        if self.model_type == "BDT":
+            return self.run_bdt()
         DataLoader, torch, np = import_libraries()
         self.set_device()
         # create directory
@@ -171,3 +182,61 @@ class InferenceTask(
         predictions, truths, kinematics, processes, inference_metrics = model.predict_model(
             test_dataloader, self.output(), loss_function, self.device, attack=attack
         )
+
+    def output_bdt(self):
+        return {
+            "prediction": self.local_target("prediction.npy"),
+            "truth": self.local_target("truth.npy"),
+            "inference_time": self.local_target("inference_time.npy"),
+        }
+
+    def run_bdt(self):
+        import numpy as np
+        import time
+
+        config = ConfigLoader.load_config(self.config)
+
+        # Load BDT model
+        print("Loading BDT model...")
+        model = BTaggingModels(self.model_name, config, n_threads=self.n_threads, train_parity=self.bdt_train_parity)
+        model.load(self.input()["training"]["best_model"].path)
+
+        # Create output directory
+        self.output()["prediction"].parent.touch()
+
+        # Load test dataset
+        print("Loading test dataset...")
+        files = self.input()["test_dataset"]["file_list"].load().split("\n")
+
+        # Protection if last line is empty
+        if not os.path.exists(files[-1]):
+            files = files[:-1]
+
+        datasetClass = DatasetLoader(config["dataset"])
+        test_data = datasetClass(
+            files=files,
+            model_classes=model.classes,
+            config=config,
+            data_type="inference",
+            verbose=self.verbose,
+            batch_size=self.batch_size,
+            out_precision=self.testing_precision,
+        )
+
+        # Run inference using the model's predict_model method
+        print("Starting BDT inference...")
+        t0 = time.time()
+
+        # predict_model handles the entire dataloader
+        predictions_probs, truths = model.predict_model(test_data)
+
+        total_time = time.time() - t0
+
+        # Save outputs
+        np.save(self.output()["prediction"].path, predictions_probs)  # Save probabilities for ROC
+        np.save(self.output()["truth"].path, truths)
+        np.save(self.output()["inference_time"].path, np.array([total_time]))
+
+        print(f"Inference complete. Total time: {total_time:.2f}s")
+        print(f"Predictions shape: {predictions_probs.shape}")
+        print(f"Truths shape: {truths.shape}")
